@@ -22,27 +22,27 @@ class PrediksiPenjualan extends Component
 {
     public string $search = '';
 
-    /** Pilihan manual: minggu awal & akhir (format Y-m-d, Senin). Kosong = otomatis. */
-    public ?string $mingguDari = null;
+    /** Pilihan manual: hari awal & akhir (format Y-m-d, Senin). Kosong = otomatis. */
+    public ?string $tanggalDari = null;
 
-    public ?string $mingguSampai = null;
+    public ?string $tanggalSampai = null;
 
     public $chartProdukId = null;
 
-    /** Produk yang ditampilkan pada tabel prediksi per minggu. */
+    /** Produk yang ditampilkan pada tabel prediksi per hari. */
     public $tabelProdukId = null;
 
-    public function resetPeriode(): void
+    public function resetTanggal(): void
     {
-        $this->reset(['mingguDari', 'mingguSampai']);
+        $this->reset(['tanggalDari', 'tanggalSampai']);
     }
 
     /**
-     * Kunci minggu ISO (YYYYWW) yang sama dengan YEARWEEK(tanggal, 1) di MySQL.
+     * Kunci kalender harian dalam format Y-m-d.
      */
-    private function kunciMinggu(Carbon $tanggal): int
+    private function kunciHari(Carbon $tanggal): string
     {
-        return intval($tanggal->isoFormat('GGGG').str_pad($tanggal->isoFormat('WW'), 2, '0', STR_PAD_LEFT));
+        return $tanggal->format('Y-m-d');
     }
 
     /**
@@ -79,11 +79,11 @@ class PrediksiPenjualan extends Component
     }
 
     /**
-     * Rentang primer: SELURUH riwayat penjualan — mulai minggu penjualan
-     * paling lama sampai minggu penjualan terbaru (jangkar). Bila produk
+     * Rentang primer: SELURUH riwayat penjualan — mulai hari penjualan
+     * paling lama sampai hari penjualan terbaru (jangkar). Bila produk
      * dipilih, rentang mengikuti riwayat produk tersebut sehingga tabel
      * langsung bersih tanpa harus memilih manual. Tidak ada batasan N
-     * minggu agar semua data ikut dihitung.
+     * hari agar semua data ikut dihitung.
      *
      * @return array{0: Carbon, 1: Carbon} [startDate, endDate]
      */
@@ -99,12 +99,12 @@ class PrediksiPenjualan extends Component
 
         $kandidatAwal = collect([$terlamaKasir, $terlamaReseller])->filter();
 
-        // Belum ada data sama sekali: tampilkan 4 minggu terakhir yang kosong.
+        // Belum ada data sama sekali: tampilkan 4 hari terakhir yang kosong.
         if ($kandidatAwal->isEmpty()) {
             $acuan = Carbon::now();
             $n = 4;
 
-            return [$acuan->copy()->subWeeks($n)->startOfWeek(), $acuan->copy()->endOfWeek()];
+            return [$acuan->copy()->subDays($n - 1)->startOfDay(), $acuan->copy()->endOfDay()];
         }
 
         $awalRaw = collect([$terlamaKasir, $terlamaReseller])
@@ -123,16 +123,16 @@ class PrediksiPenjualan extends Component
 
         $acuan = ($jangkar && $jangkar->lessThan(Carbon::now())) ? $jangkar : Carbon::now();
 
-        return [$awal->copy()->startOfWeek(), $acuan->copy()->endOfWeek()];
+        return [$awal->copy()->startOfDay(), $acuan->copy()->endOfDay()];
     }
 
     /**
-     * Daftar seluruh minggu kalender dari penjualan paling lama sampai
-     * paling baru, untuk opsi pilihan manual Dari/Sampai Minggu.
+     * Daftar seluruh hari kalender dari penjualan paling lama sampai
+     * paling baru, untuk opsi pilihan manual Dari/Sampai Hari.
      *
      * @return array<int, array{value: string, label: string}>
      */
-    public function getDaftarMingguTersediaProperty(): array
+    public function getDaftarTanggalTersediaProperty(): array
     {
         [$minKasir, $maxKasir] = $this->batasKasir();
         [$minReseller, $maxReseller] = $this->batasReseller();
@@ -143,55 +143,55 @@ class PrediksiPenjualan extends Component
         }
 
         $daftar = [];
-        $w = Carbon::parse($batas->min())->startOfWeek();
-        $akhir = Carbon::parse($batas->max())->startOfWeek();
+        $w = Carbon::parse($batas->min())->startOfDay();
+        $akhir = Carbon::parse($batas->max())->startOfDay();
         while ($w->lessThanOrEqualTo($akhir)) {
             $daftar[] = [
                 'value' => $w->format('Y-m-d'),
-                'label' => $w->format('d/m/Y').' – '.$w->copy()->endOfWeek()->format('d/m/Y'),
+                'label' => $w->format('d/m/Y').' – '.$w->format('d/m/Y'),
             ];
-            $w->addWeek();
+            $w->addDay();
         }
 
         return $daftar;
     }
 
     /**
-     * Rentang manual dari pilihan Dari/Sampai Minggu.
-     * Bila terbalik, otomatis dibalik. Tanpa batasan jumlah minggu.
+     * Rentang manual dari pilihan Dari/Sampai Hari.
+     * Bila terbalik, otomatis dibalik. Tanpa batasan jumlah hari.
      *
-     * @return array{0: Carbon, 1: int} [startDate, jumlahMinggu]
+     * @return array{0: Carbon, 1: int} [startDate, jumlahHari]
      */
-    private function rentangManual(): array
+    private function rentangManualTanggal(): array
     {
-        $dari = Carbon::parse($this->mingguDari)->startOfWeek();
-        $sampai = Carbon::parse($this->mingguSampai)->startOfWeek();
+        $dari = Carbon::parse($this->tanggalDari)->startOfDay();
+        $sampai = Carbon::parse($this->tanggalSampai)->startOfDay();
         if ($dari->gt($sampai)) {
             [$dari, $sampai] = [$sampai, $dari];
         }
 
-        return [$dari, $dari->diffInWeeks($sampai) + 1];
+        return [$dari, $dari->diffInDays($sampai) + 1];
     }
 
     /**
-     * Hitung analisis lengkap: data mingguan + label minggu + rentang.
+     * Hitung analisis lengkap: data harian + label hari + rentang.
      * Pengecekan memakai total per BUCKET (bukan total mentah rentang) agar
      * konsisten dengan yang tampil di grafik/tabel. Bila jendela primer
-     * kosong namun masih ada data lama, otomatis mundur ke N minggu
+     * kosong namun masih ada data lama, otomatis mundur ke N hari
      * berurutan dengan penjualan terbanyak.
      *
-     * @return array{data: Collection, weeks: array, start: Carbon, end: Carbon, n: int, fallback: bool, manual: bool}
+     * @return array{data: Collection, days: array, start: Carbon, end: Carbon, n: int, fallback: bool, manual: bool}
      */
     private function dataAnalisis(): array
     {
-        // Mode manual: kedua minggu dipilih -> pakai persis rentang itu.
-        if ($this->mingguDari && $this->mingguSampai) {
-            [$start, $n] = $this->rentangManual();
-            $end = $start->copy()->addWeeks($n - 1)->endOfWeek();
+        // Mode manual: kedua hari dipilih -> pakai persis rentang itu.
+        if ($this->tanggalDari && $this->tanggalSampai) {
+            [$start, $n] = $this->rentangManualTanggal();
+            $end = $start->copy()->addDays($n - 1)->endOfDay();
 
             return [
-                'data' => $this->hitungDataMingguan($start, $end, $n),
-                'weeks' => $this->daftarMinggu($start, $n),
+                'data' => $this->hitungDataHarian($start, $end, $n),
+                'days' => $this->daftarHari($start, $n),
                 'start' => $start,
                 'end' => $end,
                 'n' => $n,
@@ -211,14 +211,14 @@ class PrediksiPenjualan extends Component
         }
 
         [$start, $end] = $this->rentangPrimer($produkId);
-        // N = seluruh minggu dalam rentang (tanpa batasan).
-        $n = $start->copy()->diffInWeeks($end->copy()->startOfWeek()) + 1;
-        $data = $this->hitungDataMingguan($start, $end, $n);
+        // N = seluruh hari dalam rentang (tanpa batasan).
+        $n = $start->copy()->diffInDays($end->copy()->startOfDay()) + 1;
+        $data = $this->hitungDataHarian($start, $end, $n);
 
         if ($data->sum('total') > 0 || ! $this->adaDataLebihLama($start)) {
             return [
                 'data' => $data,
-                'weeks' => $this->daftarMinggu($start, $n),
+                'days' => $this->daftarHari($start, $n),
                 'start' => $start,
                 'end' => $end,
                 'n' => $n,
@@ -230,8 +230,8 @@ class PrediksiPenjualan extends Component
         $fb = $this->jendelaDataTerbanyak($n);
         if ($fb) {
             return [
-                'data' => $this->hitungDataMingguan($fb[0], $fb[1], $n),
-                'weeks' => $this->daftarMinggu($fb[0], $n),
+                'data' => $this->hitungDataHarian($fb[0], $fb[1], $n),
+                'days' => $this->daftarHari($fb[0], $n),
                 'start' => $fb[0],
                 'end' => $fb[1],
                 'n' => $n,
@@ -242,7 +242,7 @@ class PrediksiPenjualan extends Component
 
         return [
             'data' => $data,
-            'weeks' => $this->daftarMinggu($start, $n),
+            'days' => $this->daftarHari($start, $n),
             'start' => $start,
             'end' => $end,
             'n' => $n,
@@ -267,7 +267,7 @@ class PrediksiPenjualan extends Component
     }
 
     /**
-     * Cari N minggu kalender berurutan dengan total penjualan terbanyak
+     * Cari N hari kalender berurutan dengan total penjualan terbanyak
      * di seluruh riwayat (kasir + reseller selesai). Seri dimenangkan oleh
      * periode paling akhir. Mengembalikan null bila tidak ada data.
      *
@@ -283,42 +283,42 @@ class PrediksiPenjualan extends Component
             return null;
         }
 
-        $min = Carbon::parse($batas->min())->startOfWeek();
-        $max = Carbon::parse($batas->max())->startOfWeek();
+        $min = Carbon::parse($batas->min())->startOfDay();
+        $max = Carbon::parse($batas->max())->startOfDay();
 
         $qtyKasir = ItemPenjualan::query()
             ->join('penjualan_kasir', 'item_penjualan.id_penjualan', '=', 'penjualan_kasir.id')
-            ->selectRaw('YEARWEEK(penjualan_kasir.tanggal, 1) as yw, SUM(item_penjualan.jumlah) as qty')
-            ->groupBy('yw')
-            ->pluck('qty', 'yw');
+            ->selectRaw('DATE(penjualan_kasir.tanggal) as hari, SUM(item_penjualan.jumlah) as qty')
+            ->groupBy('hari')
+            ->pluck('qty', 'hari');
         $qtyReseller = ItemPesanan::query()
             ->join('pesanan', 'item_pesanan.id_pesanan', '=', 'pesanan.id')
             ->join('transaksi', 'pesanan.id', '=', 'transaksi.id_pesanan')
             ->where('pesanan.status', StatusPesanan::SELESAI->value)
-            ->selectRaw('YEARWEEK(transaksi.tanggal, 1) as yw, SUM(item_pesanan.jumlah) as qty')
-            ->groupBy('yw')
-            ->pluck('qty', 'yw');
+            ->selectRaw('DATE(transaksi.tanggal) as hari, SUM(item_pesanan.jumlah) as qty')
+            ->groupBy('hari')
+            ->pluck('qty', 'hari');
 
-        // Susun qty per minggu kalender berurutan dari minggu terlama.
-        $mingguan = [];
+        // Susun qty per hari kalender berurutan dari hari terlama.
+        $harian = [];
         $w = $min->copy();
         while ($w->lessThanOrEqualTo($max)) {
-            $key = (string) $this->kunciMinggu($w);
-            $mingguan[] = [
+            $key = (string) $this->kunciHari($w);
+            $harian[] = [
                 'start' => $w->copy(),
                 'qty' => (int) ($qtyKasir[$key] ?? 0) + (int) ($qtyReseller[$key] ?? 0),
             ];
-            $w->addWeek();
+            $w->addDay();
         }
 
-        // Sliding window N minggu: total terbesar, seri pilih yang terbaru.
+        // Sliding window N hari: total terbesar, seri pilih yang terbaru.
         $terbaik = null;
         $totalTerbaik = 0;
-        $jumlah = count($mingguan);
+        $jumlah = count($harian);
         for ($i = 0; $i <= $jumlah - $n; $i++) {
             $total = 0;
             for ($j = 0; $j < $n; $j++) {
-                $total += $mingguan[$i + $j]['qty'];
+                $total += $harian[$i + $j]['qty'];
             }
             if ($total > 0 && $total >= $totalTerbaik) {
                 $totalTerbaik = $total;
@@ -326,9 +326,9 @@ class PrediksiPenjualan extends Component
             }
         }
 
-        // Riwayat lebih pendek dari N minggu: tampilkan sejak minggu pertama
+        // Riwayat lebih pendek dari N hari: tampilkan sejak hari pertama
         // (kekurangannya nol) selama ada penjualan.
-        if ($terbaik === null && $jumlah > 0 && array_sum(array_column($mingguan, 'qty')) > 0) {
+        if ($terbaik === null && $jumlah > 0 && array_sum(array_column($harian, 'qty')) > 0) {
             $terbaik = 0;
         }
 
@@ -336,43 +336,43 @@ class PrediksiPenjualan extends Component
             return null;
         }
 
-        $mulai = $mingguan[$terbaik]['start'];
-        $akhir = $mulai->copy()->addWeeks($n - 1)->endOfWeek();
+        $mulai = $harian[$terbaik]['start'];
+        $akhir = $mulai->copy()->addDays($n - 1)->endOfDay();
 
         return [$mulai, $akhir];
     }
 
     /**
-     * Rumus WMA tertulis untuk ramalan minggu ke-(t+1),
-     * dihitung dari 3 minggu sebelumnya (urutan terbaru dulu,
+     * Rumus WMA tertulis untuk ramalan hari ke-(t+1),
+     * dihitung dari 3 hari sebelumnya (urutan terbaru dulu,
      * seperti: ((X × 3) + (X × 2) + (X × 1)) / 6).
      */
-    private function rumusWma(array $weekly, int $t): string
+    private function rumusWma(array $daily, int $t): string
     {
         $fmt = fn ($v) => number_format($v, 0, ',', '.');
 
-        return '(('.$fmt($weekly[$t - 1]).' × 3) + ('.$fmt($weekly[$t - 2]).' × 2) + ('.$fmt($weekly[$t - 3]).' × 1)) / 6';
+        return '(('.$fmt($daily[$t - 1]).' × 3) + ('.$fmt($daily[$t - 2]).' × 2) + ('.$fmt($daily[$t - 3]).' × 1)) / 6';
     }
 
     /**
-     * Susun tabel prediksi per minggu untuk satu produk:
+     * Susun tabel prediksi per hari untuk satu produk:
      * Aktual (Xt), Prediksi/Forecast (Ft), Error, |Error|, Error², %Error.
-     * Tiga minggu pertama tidak punya ramalan (butuh 3 minggu sebelumnya).
+     * Tiga hari pertama tidak punya ramalan (butuh 3 hari sebelumnya).
      */
-    private function tabelPrediksi(array $item, array $weeks): array
+    private function tabelPrediksi(array $item, array $days): array
     {
-        $weekly = $item['weekly'];
+        $daily = $item['daily'];
         $rows = [];
 
-        foreach ($weekly as $i => $qty) {
+        foreach ($daily as $i => $qty) {
             $eval = $i >= 3 ? ($item['eval'][$i - 3] ?? null) : null;
             $error = $eval ? $qty - $eval['f'] : null;
             $rows[] = [
-                'label' => $weeks[$i]['label'] ?? ('Mg '.($i + 1)),
-                'range' => $weeks[$i]['range'] ?? '',
+                'label' => $days[$i]['label'] ?? ('Hari '.($i + 1)),
+                'range' => $days[$i]['range'] ?? '',
                 'aktual' => $qty,
                 'prediksi' => $eval ? round($eval['f'], 2) : null,
-                'rumus' => $eval ? $this->rumusWma($weekly, $i) : null,
+                'rumus' => $eval ? $this->rumusWma($daily, $i) : null,
                 'error' => $error === null ? null : round($error, 2),
                 'abs' => $error === null ? null : round(abs($error), 2),
                 'sq' => $error === null ? null : round($error ** 2, 2),
@@ -380,7 +380,7 @@ class PrediksiPenjualan extends Component
             ];
         }
 
-        $n = count($weekly);
+        $n = count($daily);
 
         return [
             'produk' => $item['produk'],
@@ -389,35 +389,35 @@ class PrediksiPenjualan extends Component
             'mse' => $item['mse'],
             'mape' => $item['mape'],
             'wma' => $item['wma'],
-            'rumusBerikutnya' => $n >= 3 ? $this->rumusWma($weekly, $n) : null,
-            'totalAktual' => array_sum($weekly),
+            'rumusBerikutnya' => $n >= 3 ? $this->rumusWma($daily, $n) : null,
+            'totalAktual' => array_sum($daily),
         ];
     }
 
     /**
-     * Label minggu untuk header tabel/grafik/PDF.
+     * Label hari untuk header tabel/grafik/PDF.
      */
-    private function daftarMinggu(Carbon $startDate, int $n): array
+    private function daftarHari(Carbon $startDate, int $n): array
     {
-        $weeks = [];
-        $currentWeek = $startDate->copy();
+        $days = [];
+        $currentDay = $startDate->copy();
         for ($i = 0; $i < $n; $i++) {
-            $weeks[] = [
-                'label' => 'Mg '.($i + 1),
-                'range' => $currentWeek->format('d/m').' - '.$currentWeek->copy()->endOfWeek()->format('d/m'),
+            $days[] = [
+                'label' => 'Hari '.($i + 1),
+                'range' => $currentDay->format('d/m/Y'),
             ];
-            $currentWeek->addWeek();
+            $currentDay->addDay();
         }
 
-        return $weeks;
+        return $days;
     }
 
     /**
-     * Hitung penjualan per produk per minggu pada rentang tertentu.
+     * Hitung penjualan per produk per hari pada rentang tertentu.
      * Menggabungkan data dari item_penjualan (kasir) dan item_pesanan (reseller selesai).
-     * $n = jumlah minggu (bobot WMA 1..N, minggu terbaru bobot terbesar).
+     * $n = jumlah hari (bobot WMA 1..N, hari terbaru bobot terbesar).
      */
-    private function hitungDataMingguan(Carbon $startDate, Carbon $endDate, int $n): Collection
+    private function hitungDataHarian(Carbon $startDate, Carbon $endDate, int $n): Collection
     {
 
         // Ambil semua produk
@@ -432,99 +432,98 @@ class PrediksiPenjualan extends Component
             ->orderBy('nama_produk')
             ->get();
 
-        // Penjualan kasir per produk per minggu
+        // Penjualan kasir per produk per hari
         $kasirSales = ItemPenjualan::query()
             ->join('penjualan_kasir', 'item_penjualan.id_penjualan', '=', 'penjualan_kasir.id')
             ->whereBetween('penjualan_kasir.tanggal', [$startDate, $endDate])
-            ->selectRaw('item_penjualan.id_produk, YEARWEEK(penjualan_kasir.tanggal, 1) as minggu, SUM(item_penjualan.jumlah) as total_qty')
-            ->groupBy('item_penjualan.id_produk', 'minggu')
+            ->selectRaw('item_penjualan.id_produk, DATE(penjualan_kasir.tanggal) as hari, SUM(item_penjualan.jumlah) as total_qty')
+            ->groupBy('item_penjualan.id_produk', 'hari')
             ->get()
             ->groupBy('id_produk');
 
-        // Penjualan reseller per produk per minggu (hanya pesanan SELESAI)
+        // Penjualan reseller per produk per hari (hanya pesanan SELESAI)
         $resellerSales = ItemPesanan::query()
             ->join('pesanan', 'item_pesanan.id_pesanan', '=', 'pesanan.id')
             ->join('transaksi', 'pesanan.id', '=', 'transaksi.id_pesanan')
             ->where('pesanan.status', StatusPesanan::SELESAI->value)
             ->whereBetween('transaksi.tanggal', [$startDate, $endDate])
-            ->selectRaw('item_pesanan.id_produk, YEARWEEK(transaksi.tanggal, 1) as minggu, SUM(item_pesanan.jumlah) as total_qty')
-            ->groupBy('item_pesanan.id_produk', 'minggu')
+            ->selectRaw('item_pesanan.id_produk, DATE(transaksi.tanggal) as hari, SUM(item_pesanan.jumlah) as total_qty')
+            ->groupBy('item_pesanan.id_produk', 'hari')
             ->get()
             ->groupBy('id_produk');
 
-        // Generate daftar minggu
-        $weeks = [];
-        $currentWeek = $startDate->copy();
+        // Generate daftar hari
+        $days = [];
+        $currentDay = $startDate->copy();
         for ($i = 0; $i < $n; $i++) {
-            $yearWeek = $currentWeek->format('oW'); // ISO year + week number
-            $yearWeekNum = intval($currentWeek->isoFormat('GGGG').str_pad($currentWeek->isoFormat('WW'), 2, '0', STR_PAD_LEFT));
-            $weeks[] = [
-                'label' => 'Mg '.($i + 1),
-                'range' => $currentWeek->format('d/m').' - '.$currentWeek->copy()->endOfWeek()->format('d/m'),
-                'yearweek' => $yearWeekNum,
+            $dayKey = $currentDay->format('Y-m-d');
+            $days[] = [
+                'label' => 'Hari '.($i + 1),
+                'range' => $currentDay->format('d/m/Y'),
+                'hari' => $dayKey,
             ];
-            $currentWeek->addWeek();
+            $currentDay->addDay();
         }
 
         // Build data per produk
         $results = collect();
 
         foreach ($produks as $produk) {
-            $weeklyData = [];
+            $dailyData = [];
             $totalQty = 0;
 
-            foreach ($weeks as $week) {
+            foreach ($days as $day) {
                 $kasirQty = 0;
                 $resellerQty = 0;
 
                 if (isset($kasirSales[$produk->id])) {
-                    $found = $kasirSales[$produk->id]->firstWhere('minggu', $week['yearweek']);
+                    $found = $kasirSales[$produk->id]->firstWhere('hari', $day['hari']);
                     if ($found) {
                         $kasirQty = (int) $found->total_qty;
                     }
                 }
 
                 if (isset($resellerSales[$produk->id])) {
-                    $found = $resellerSales[$produk->id]->firstWhere('minggu', $week['yearweek']);
+                    $found = $resellerSales[$produk->id]->firstWhere('hari', $day['hari']);
                     if ($found) {
                         $resellerQty = (int) $found->total_qty;
                     }
                 }
 
                 $qty = $kasirQty + $resellerQty;
-                $weeklyData[] = $qty;
+                $dailyData[] = $qty;
                 $totalQty += $qty;
             }
 
-            // WMA orde 3 tetap: ramalan memakai 3 minggu sebelumnya
+            // WMA orde 3 tetap: ramalan memakai 3 hari sebelumnya
             // dengan bobot 1 (terlama), 2, 3 (terbaru):
             // F = (1·X_{t-3} + 2·X_{t-2} + 3·X_{t-1}) / 6.
-            // Bila data kurang dari 3 minggu, pakai semua yang ada (bobot 1..k).
+            // Bila data kurang dari 3 hari, pakai semua yang ada (bobot 1..k).
             $orde = min(3, $n);
             $totalBobot = 0;
             $totalBerbobot = 0;
             for ($j = $n - $orde; $j < $n; $j++) {
                 $bobot = $j - ($n - $orde) + 1;
                 $totalBobot += $bobot;
-                $totalBerbobot += $bobot * $weeklyData[$j];
+                $totalBerbobot += $bobot * $dailyData[$j];
             }
             $wma = $totalBobot > 0 ? round($totalBerbobot / $totalBobot, 2) : 0;
             $rekomendasiProduksi = (int) ceil($wma);
 
             // Metrik akurasi (MAD/MSE/MAPE) memakai evaluasi ramalan
             // satu-langkah ke depan (in-sample) dengan WMA orde 3:
-            // untuk tiap minggu t = 4..N, ramalan F_t dihitung dari
-            // 3 minggu sebelumnya, lalu dibandingkan dengan aktual X_t
-            // yang sudah ada. Tiga minggu pertama tidak bisa diramal ("-").
-            // Ramalan minggu ke-(N+1) tidak ikut karena aktualnya belum ada.
+            // untuk tiap hari t = 4..N, ramalan F_t dihitung dari
+            // 3 hari sebelumnya, lalu dibandingkan dengan aktual X_t
+            // yang sudah ada. Tiga hari pertama tidak bisa diramal ("-").
+            // Ramalan hari ke-(N+1) tidak ikut karena aktualnya belum ada.
             // MAD  = rata-rata |X - F| (semakin kecil semakin akurat)
             // MSE  = rata-rata (X - F)^2 (menghukum error besar)
             // MAPE = rata-rata |X - F| / X * 100% (X = 0 dilewati agar tidak bagi nol)
             $eval = [];
             for ($t = 3; $t < $n; $t++) {
                 $eval[] = [
-                    'x' => $weeklyData[$t],
-                    'f' => ($weeklyData[$t - 3] + 2 * $weeklyData[$t - 2] + 3 * $weeklyData[$t - 1]) / 6,
+                    'x' => $dailyData[$t],
+                    'f' => ($dailyData[$t - 3] + 2 * $dailyData[$t - 2] + 3 * $dailyData[$t - 1]) / 6,
                 ];
             }
 
@@ -553,7 +552,7 @@ class PrediksiPenjualan extends Component
 
             $results->push([
                 'produk' => $produk,
-                'weekly' => $weeklyData,
+                'daily' => $dailyData,
                 'total' => $totalQty,
                 'wma' => $wma,
                 'mad' => $mad,
@@ -569,24 +568,24 @@ class PrediksiPenjualan extends Component
 
     /**
      * Susun payload grafik: mode 'all' (perbandingan MA semua produk)
-     * atau mode 'detail' (tren mingguan + garis MA satu produk).
+     * atau mode 'detail' (tren harian + garis MA satu produk).
      */
-    private function buildChartData(Collection $data, array $weeks): array
+    private function buildChartData(Collection $data, array $days): array
     {
         $selectedId = $this->chartProdukId ? (int) $this->chartProdukId : null;
         $item = $selectedId ? $data->firstWhere(fn ($i) => $i['produk']->id === $selectedId) : null;
 
         if ($item) {
-            $labels = array_map(fn ($w) => $w['label'], $weeks);
+            $labels = array_map(fn ($day) => $day['label'], $days);
             $labels[] = 'Prediksi';
-            $weekly = array_values($item['weekly']);
+            $daily = array_values($item['daily']);
 
             return [
                 'mode' => 'detail',
                 'title' => $item['produk']->nama_produk,
                 'unit' => $item['produk']->unit ?? 'pcs',
                 'labels' => $labels,
-                'aktual' => array_merge($weekly, [null]),
+                'aktual' => array_merge($daily, [null]),
                 'wma' => array_fill(0, count($labels), $item['wma']),
                 'wmaValue' => $item['wma'],
             ];
@@ -632,7 +631,7 @@ class PrediksiPenjualan extends Component
     {
         $analisis = $this->dataAnalisis();
         $data = $analisis['data'];
-        $weeks = $analisis['weeks'];
+        $days = $analisis['days'];
         $startDate = $analisis['start'];
         $endDate = $analisis['end'];
 
@@ -640,16 +639,16 @@ class PrediksiPenjualan extends Component
 
         $pdf = Pdf::loadView('pdf.prediksi-penjualan', [
             'data' => $data,
-            'weeks' => $weeks,
+            'days' => $days,
             'jumlahPeriode' => $analisis['n'],
             'startDate' => $startDate,
             'endDate' => $endDate,
             'isFallback' => $analisis['fallback'],
             'isManual' => $analisis['manual'],
-            'tabel' => $tabelItemPdf ? $this->tabelPrediksi($tabelItemPdf, $weeks) : null,
-            'nextMinggu' => [
-                'label' => 'Mg '.($analisis['n'] + 1),
-                'range' => $startDate->copy()->addWeeks($analisis['n'])->format('d/m').' - '.$startDate->copy()->addWeeks($analisis['n'])->endOfWeek()->format('d/m'),
+            'tabel' => $tabelItemPdf ? $this->tabelPrediksi($tabelItemPdf, $days) : null,
+            'nextHari' => [
+                'label' => 'Hari '.($analisis['n'] + 1),
+                'range' => $startDate->copy()->addDays($analisis['n'])->format('d/m').' - '.$startDate->copy()->addDays($analisis['n'])->endOfDay()->format('d/m'),
             ],
         ])->setPaper('a4', 'landscape');
 
@@ -662,7 +661,7 @@ class PrediksiPenjualan extends Component
     {
         $analisis = $this->dataAnalisis();
         $data = $analisis['data'];
-        $weeks = $analisis['weeks'];
+        $days = $analisis['days'];
         $startDate = $analisis['start'];
         $endDate = $analisis['end'];
 
@@ -673,24 +672,24 @@ class PrediksiPenjualan extends Component
         $avgMad = $madValues->count() > 0 ? round($madValues->avg('mad'), 2) : null;
         $totalTerjualPeriode = $data->sum('total');
 
-        // Produk default untuk tabel per minggu = produk pertama yang valid.
+        // Produk default untuk tabel per hari = produk pertama yang valid.
         if ($data->isNotEmpty()
             && ! $data->firstWhere(fn ($i) => $i['produk']->id === (int) $this->tabelProdukId)) {
             $this->tabelProdukId = $data->first()['produk']->id;
         }
         $tabelItem = $data->firstWhere(fn ($i) => $i['produk']->id === (int) $this->tabelProdukId);
-        $tabel = $tabelItem ? $this->tabelPrediksi($tabelItem, $weeks) : null;
+        $tabel = $tabelItem ? $this->tabelPrediksi($tabelItem, $days) : null;
 
-        // Label minggu ke-(N+1) untuk baris ramalan berikutnya.
-        $awalBerikutnya = $startDate->copy()->addWeeks($analisis['n']);
-        $nextMinggu = [
-            'label' => 'Mg '.($analisis['n'] + 1),
-            'range' => $awalBerikutnya->format('d/m').' - '.$awalBerikutnya->copy()->endOfWeek()->format('d/m'),
+        // Label hari ke-(N+1) untuk baris ramalan berikutnya.
+        $awalBerikutnya = $startDate->copy()->addDays($analisis['n']);
+        $nextHari = [
+            'label' => 'Hari '.($analisis['n'] + 1),
+            'range' => $awalBerikutnya->format('d/m').' - '.$awalBerikutnya->copy()->endOfDay()->format('d/m'),
         ];
 
         return view('livewire.pemilik-toko.prediksi-penjualan', [
             'data' => $data,
-            'weeks' => $weeks,
+            'days' => $days,
             'totalProduk' => $totalProduk,
             'avgPrediksi' => $avgPrediksi,
             'avgMad' => $avgMad,
@@ -700,10 +699,10 @@ class PrediksiPenjualan extends Component
             'nAktif' => $analisis['n'],
             'isFallback' => $analisis['fallback'],
             'isManual' => $analisis['manual'],
-            'mingguTersedia' => $this->daftarMingguTersedia,
+            'tanggalTersedia' => $this->daftarTanggalTersedia,
             'tabel' => $tabel,
-            'nextMinggu' => $nextMinggu,
-            'chartData' => $this->buildChartData($data, $weeks),
+            'nextHari' => $nextHari,
+            'chartData' => $this->buildChartData($data, $days),
         ]);
     }
 }

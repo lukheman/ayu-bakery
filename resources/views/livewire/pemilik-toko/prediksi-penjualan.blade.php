@@ -86,16 +86,16 @@
                     Rumus Weighted Moving Average</div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary);">
                     <strong>WMA = (1·X<sub>t-3</sub> + 2·X<sub>t-2</sub> + 3·X<sub>t-1</sub>) / 6</strong> — di mana
-                    <strong>X</strong> = data penjualan per minggu. Ramalan tiap minggu dihitung dari
-                    <strong>3 minggu sebelumnya</strong> (terbaru bobot 3). Hasil WMA digunakan sebagai
-                    prediksi penjualan untuk minggu berikutnya.
+                    <strong>X</strong> = data penjualan per hari. Ramalan tiap hari dihitung dari
+                    <strong>3 hari sebelumnya</strong> (terbaru bobot 3). Hasil WMA digunakan sebagai
+                    prediksi penjualan untuk hari berikutnya.
                 </div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 4px;">
                     <strong>MAD = Σ|X<sub>t</sub> − F<sub>t</sub>| / n</strong> ·
                     <strong>MSE = Σ(X<sub>t</sub> − F<sub>t</sub>)² / n</strong> ·
                     <strong>MAPE = Σ(|X<sub>t</sub> − F<sub>t</sub>| / X<sub>t</sub> × 100%) / n</strong> — mengukur akurasi
-                    ramalan satu-langkah ke depan: tiap minggu t diramal (F<sub>t</sub>) dari minggu-minggu
-                    sebelumnya, lalu dibandingkan dengan aktualnya (X<sub>t</sub>). Ramalan minggu berikutnya
+                    ramalan satu-langkah ke depan: tiap hari t diramal (F<sub>t</sub>) dari hari-hari
+                    sebelumnya, lalu dibandingkan dengan aktualnya (X<sub>t</sub>). Ramalan hari berikutnya
                     tidak ikut karena aktualnya belum ada.
                     Semakin kecil nilainya, semakin akurat hasil peramalan.
                 </div>
@@ -107,25 +107,25 @@
     <div class="modern-card mb-4" style="padding: 1rem 1.25rem;">
         <div class="row g-2 align-items-end">
             <div class="col-md-5">
-                <label class="form-label"
+                    <label class="form-label"
                     style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Dari
-                    Minggu</label>
-                <select class="form-select" wire:model.live="mingguDari"
+                    Tanggal</label>
+                <select class="form-select" wire:model.live="tanggalDari"
                     style="background: var(--input-bg); border-color: var(--border-color); color: var(--text-primary); border-radius: 8px; padding: 0.75rem 1rem;">
                     <option value="">Otomatis</option>
-                    @foreach ($mingguTersedia as $m)
+                    @foreach ($tanggalTersedia as $m)
                         <option value="{{ $m['value'] }}">{{ $m['label'] }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-5">
-                <label class="form-label"
+                    <label class="form-label"
                     style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Sampai
-                    Minggu</label>
-                <select class="form-select" wire:model.live="mingguSampai"
+                    Tanggal</label>
+                <select class="form-select" wire:model.live="tanggalSampai"
                     style="background: var(--input-bg); border-color: var(--border-color); color: var(--text-primary); border-radius: 8px; padding: 0.75rem 1rem;">
                     <option value="">Otomatis</option>
-                    @foreach ($mingguTersedia as $m)
+                    @foreach ($tanggalTersedia as $m)
                         <option value="{{ $m['value'] }}">{{ $m['label'] }}</option>
                     @endforeach
                 </select>
@@ -134,7 +134,7 @@
                 @if ($isManual)
                     <button class="btn btn-modern w-100"
                         style="background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.65rem 1rem;"
-                        wire:click="resetPeriode" title="Kembali ke periode otomatis">
+                        wire:click="resetTanggal" title="Kembali ke periode otomatis">
                         <i class="fas fa-rotate-left me-1"></i> Otomatis
                     </button>
                 @else
@@ -160,7 +160,7 @@
                 <div
                     style="font-size: 0.78rem; color: var(--text-muted); background: var(--bg-tertiary); padding: 0.65rem 1rem; border-radius: 8px; width: 100%;">
                     <i class="fas fa-calendar-alt me-1"></i>
-                    Data {{ $nAktif }} minggu:
+                    Data {{ $nAktif }} hari:
                     {{ $startDate->format('d/m/Y') }} –
                     {{ $startDate->copy()->addWeeks($nAktif)->subDay()->format('d/m/Y') }}
                     @if ($isManual)
@@ -196,8 +196,8 @@
             <div class="alert alert-modern mt-3 mb-0"
                 style="background: rgba(99,102,241,0.08); color: var(--text-primary); border: 1px solid rgba(99,102,241,0.25); border-radius: 12px; padding: 0.85rem 1.1rem; font-size: 0.82rem;">
                 <i class="fas fa-history me-2" style="color: var(--primary-color);"></i>
-                Tidak ada penjualan pada {{ $nAktif }} minggu terakhir, jadi grafik menampilkan
-                {{ $nAktif }} minggu dengan penjualan terbanyak
+                Tidak ada penjualan pada {{ $nAktif }} hari terakhir, jadi grafik menampilkan
+                {{ $nAktif }} hari dengan penjualan terbanyak
                 ({{ $startDate->format('d/m/Y') }} – {{ $endDate->format('d/m/Y') }}).
             </div>
         @elseif ($totalTerjualPeriode <= 0)
@@ -282,11 +282,11 @@
     </script>
     @endscript
 
-    {{-- Results Table Per Minggu --}}
+    {{-- Results Table Per Hari --}}
     <div class="modern-card" style="padding: 1.25rem;">
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <h5 class="mb-0" style="color: var(--text-primary); font-weight: 600;">
-                <i class="fas fa-table me-2" style="color: var(--primary-color);"></i>Hasil Prediksi Per Minggu
+                <i class="fas fa-table me-2" style="color: var(--primary-color);"></i>Hasil Prediksi Per Hari
             </h5>
             <select class="form-select" style="max-width: 280px;" wire:model.live="tabelProdukId">
                 @foreach ($data as $item)

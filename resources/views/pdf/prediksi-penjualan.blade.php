@@ -152,23 +152,23 @@
     {{-- Info --}}
     <div class="info">
         @if(!empty($isManual ?? false))
-            Periode analisis: <strong>pilihan manual ({{ $jumlahPeriode }} minggu)</strong>
+            Periode analisis: <strong>pilihan manual ({{ $jumlahPeriode }} hari)</strong>
         @else
-            Periode analisis: <strong>seluruh data penjualan ({{ $jumlahPeriode }} minggu)</strong>
+            Periode analisis: <strong>seluruh data penjualan ({{ $jumlahPeriode }} hari)</strong>
         @endif
         ({{ $startDate->format('d/m/Y') }} — {{ $endDate->format('d/m/Y') }})
         @if(!empty($isFallback ?? false))
-            <br><span style="font-size: 10px;">Tidak ada penjualan pada minggu-minggu terakhir, sehingga
-                ditampilkan {{ $jumlahPeriode }} minggu dengan penjualan terbanyak.</span>
+            <br><span style="font-size: 10px;">Tidak ada penjualan pada hari-hari terakhir, sehingga
+                ditampilkan {{ $jumlahPeriode }} hari dengan penjualan terbanyak.</span>
         @endif
     </div>
 
     {{-- Formula --}}
     <div class="formula-box">
         <strong>Rumus:</strong> WMA = (1·X<sub>t-3</sub> + 2·X<sub>t-2</sub> + 3·X<sub>t-1</sub>) / 6 &nbsp;&mdash;&nbsp;
-        X = qty penjualan per minggu. Tiap minggu diramal dari <strong>3 minggu sebelumnya</strong>
-        (terbaru bobot 3). Tiga minggu pertama tidak bisa diramal.
-        Hasil WMA = prediksi penjualan minggu berikutnya.
+        X = qty penjualan per hari. Tiap hari diramal dari <strong>3 hari sebelumnya</strong>
+        (terbaru bobot 3). Tiga hari pertama tidak bisa diramal.
+        Hasil WMA = prediksi penjualan hari berikutnya.
         <br>
         <strong>Akurasi (evaluasi ramalan satu-langkah ke depan):</strong>
         MAD = Σ|Xₜ − Fₜ| / n &nbsp;·&nbsp;
@@ -177,7 +177,7 @@
         semakin kecil nilainya, semakin akurat hasil peramalan.
     </div>
 
-    {{-- Table per minggu untuk produk terpilih --}}
+    {{-- Table per hari untuk produk terpilih --}}
     @if($tabel)
         <div style="font-size: 12px; font-weight: 800; color: #111; margin-bottom: 8px;">
             {{ $tabel['produk']->nama_produk }}
